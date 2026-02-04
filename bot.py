@@ -444,3 +444,20 @@ def main():
 
 if __name__ == "__main__":
     main()
+async def send_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not require_admin(update):
+        await update.message.reply_text("❌ Not allowed.")
+        return
+
+    if len(context.args) < 2:
+        await update.message.reply_text("Usage: /send <user_id> <message>")
+        return
+
+    target = int(context.args[0])
+    message = " ".join(context.args[1:])
+
+    try:
+        await context.bot.send_message(target, message)
+        await update.message.reply_text("✅ Message sent.")
+    except Exception as e:
+        await update.message.reply_text(f"❌ Failed to send message: {e}")
