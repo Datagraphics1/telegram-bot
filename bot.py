@@ -28,6 +28,7 @@ DB_PATH = "bot.db"
 if not TOKEN:
     raise SystemExit("Missing TELEGRAM_BOT_TOKEN env var")
 
+
 # ================= DATABASE =================
 def init_db():
     with sqlite3.connect(DB_PATH) as db:
@@ -109,6 +110,7 @@ def top_leaderboard(limit: int = 10) -> List[Tuple[int, int]]:
         ).fetchall()
         return [(int(r[0]), int(r[1])) for r in rows]
 
+
 # ================= HELPERS =================
 def is_admin(user_id: int) -> bool:
     return user_id in ADMIN_IDS
@@ -139,6 +141,7 @@ def parse_channel(text: str) -> Optional[str]:
 
 def parse_float(s: str) -> float:
     return float(s.strip())
+
 
 # ================= BOT =================
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -237,18 +240,21 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         channel, joins, hours, balance = get_user(uid)
 
         if SUPPORT_CHAT_ID != 0:
+            username = update.effective_user.username
+            user_line = f"User ID: {uid}\nUsername: @{username}\n" if username else f"User ID: {uid}\n"
+
+            support_text = (
+                "📩 NEW SUPPORT MESSAGE\n\n"
+                f"{user_line}"
+                f"Channel: {channel}\n"
+                f"Joins: {joins}\n"
+                f"Hours: {hours}\n"
+                f"Balance: €{balance:.2f}\n\n"
+                f"Message:\n{text}"
+            )
+
             try:
-                await update.get_bot().send_message(
-                    SUPPORT_CHAT_ID,
-                    "📩 NEW SUPPORT MESSAGE\n\n"
-                    f"User ID: {uid}\n"
-                    f"Username: @{update.effective_user.username}" if update.effective_user.username else f"User ID: {uid}\n"
-                    f"Channel: {channel}\n"
-                    f"Joins: {joins}\n"
-                    f"Hours: {hours}\n"
-                    f"Balance: €{balance:.2f}\n\n"
-                    f"Message:\n{text}"
-                )
+                await context.bot.send_message(SUPPORT_CHAT_ID, support_text)
             except Exception:
                 pass
 
@@ -317,6 +323,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     else:
         await update.message.reply_text("Use the menu or type /start. Use /newlink to create your invite link.")
+
 
 # ================= ADMIN COMMANDS =================
 async def userinfo(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -415,6 +422,26 @@ async def resetjoins_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     set_joins(target, 0)
     await update.message.reply_text(f"✅ Joins reset for {target}")
 
+# ✅ FIXED: /send is now properly defined and will be registered in main()
+async def send_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not require_admin(update):
+        await update.message.reply_text("❌ Not allowed.")
+        return
+
+    if len(context.args) < 2:
+        await update.message.reply_text("Usage: /send <user_id> <message>")
+        return
+
+    target = int(context.args[0])
+    message = " ".join(context.args[1:])
+
+    try:
+        await context.bot.send_message(chat_id=target, text=message)
+        await update.message.reply_text("✅ Message sent.")
+    except Exception as e:
+        await update.message.reply_text(f"❌ Failed to send message: {e}")
+
+
 # ================= MAIN =================
 def main():
     init_db()
@@ -433,6 +460,7 @@ def main():
     app.add_handler(CommandHandler("sethours", sethours_cmd))
     app.add_handler(CommandHandler("addhours", addhours_cmd))
     app.add_handler(CommandHandler("resetjoins", resetjoins_cmd))
+    app.add_handler(CommandHandler("send", send_cmd))  # ✅ ADDED
 
     # join tracking
     app.add_handler(ChatMemberHandler(track_joins, ChatMemberHandler.CHAT_MEMBER))
@@ -444,20 +472,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-async def send_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not require_admin(update):
-        await update.message.reply_text("❌ Not allowed.")
-        return
-
-    if len(context.args) < 2:
-        await update.message.reply_text("Usage: /send <user_id> <message>")
-        return
-
-    target = int(context.args[0])
-    message = " ".join(context.args[1:])
-
-    try:
-        await context.bot.send_message(target, message)
-        await update.message.reply_text("✅ Message sent.")
-    except Exception as e:
-        await update.message.reply_text(f"❌ Failed to send message: {e}")
